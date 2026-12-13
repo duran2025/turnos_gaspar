@@ -105,7 +105,7 @@ function cal(v){
   c.appendChild(g);c.appendChild(el("div","leg","Cada día tiene 2 puntos (mañana y tarde): verde = confirmado, amarillo = solo pendientes."));v.appendChild(c);
   const d=el("div","card");d.appendChild(el("h2",null,lab(sel)));
   SH.forEach(s=>{const l=at(sel,s.id),a=l.filter(r=>r.ok).length,m=l.filter(r=>r.t==="menor").length,gh=ghost(sel,s.id),ad=l.length-m+(gh?1:0),full=l.length+(gh?1:0)>=MAX||(m>=MAXM&&ad>=MAXA),sl=el("div","slot"),rw=el("div","row"),h=el("div","hr",s.t+" ");
-    h.appendChild(el("span","cnt","· Menores "+m+"/"+MAXM+" · Adultos "+ad+"/"+MAXA+(m>MAXM||ad>MAXA?" ⚠":"")+(a<l.length?" ("+a+" confirmados)":"")));rw.appendChild(h);
+    h.appendChild(el("span","cnt","· Menores "+m+"/"+MAXM+" · Adultos "+ad+"/"+MAXA+(pin&&(m>MAXM||ad>MAXA)?" ⚠":"")+(a<l.length?" ("+a+" confirmados)":"")));rw.appendChild(h);
     if(!pin){const b=el("button","add",full?"Completo":"Anotarme");if(full)b.disabled=true;else b.onclick=()=>ask(sel,s);rw.appendChild(b)}sl.appendChild(rw);
     const en=enc[sel+s.id];sl.appendChild(el("div","enc"+(en?"":" no"),en?"⭐ Encargado/a: "+en:"Encargado/a por asignar"));
     if(l.length||gh){const ch=el("div","chips");l.forEach(r=>{const c=el("span","chip"+(r.ok?"":" w"),(r.ok?"":"⏳ ")+(isEnc(r,sel,s.id)?"⭐ ":"")+(pin?nmA(r):nm(r)));if(pin){const sw=el("button",null,r.t==="menor"?"→ adulto":"→ menor");sw.style.fontSize="12px";sw.setAttribute("aria-label","Cambiar a "+(r.t==="menor"?"adulto":"menor"));sw.onclick=()=>rpc("cambiar_tipo",{p_pin:pin,p_id:r.id,p_tipo:r.t==="menor"?"adulto":"menor"}).then(()=>{toast("Tipo actualizado");load()}).catch(e=>toast(why(String(e))));c.appendChild(sw);const x=el("button",null,"×");x.onclick=()=>del(r.id);c.appendChild(x)}ch.appendChild(c)});if(gh)ch.appendChild(el("span","chip","⭐ "+enc[sel+s.id]+" (encargado/a)"));sl.appendChild(ch)}else sl.appendChild(el("div","empty","Nadie anotado aún"));
@@ -121,7 +121,7 @@ function adminBox(sl,s){const k=sel+s.id,ad=el("div","adm"),i=el("input"),cur=en
   const set=n=>rpc("asignar_encargado",{p_pin:pin,p_fecha:sel,p_turno:s.id,p_nombre:n}).then(()=>{toast(n?"Encargado/a actualizado":"Encargado/a quitado");load()}).catch(e=>toast(why(String(e))));
   const b=el("button","sm g",cur?"Cambiar":"Asignar");b.onclick=()=>{const n=ps.value==="__otro"?i.value.trim():ps.value;if(!n){toast("Elige un adulto de la lista");return}set(n)};
   ad.appendChild(ps);ad.appendChild(i);ad.appendChild(b);if(cur){const q=el("button","sm r","Quitar");q.onclick=()=>set("");ad.appendChild(q)}sl.appendChild(ad);
-  const a2=el("div","adm"),j=el("input");j.placeholder="Anotar a una persona";j.setAttribute("list","dl");j.maxLength=40;
+  const a2=el("div","adm"),j=el("input");j.placeholder="Anotar a una persona (sin límite de cupos)";j.setAttribute("list","dl");j.maxLength=40;
   const t=document.createElement("select");[["adulto","Adulto"],["menor","Menor"]].forEach(([v,l])=>{const o=document.createElement("option");o.value=v;o.textContent=l;t.appendChild(o)});
   const c=el("button","sm g","Agregar");c.onclick=()=>{const n=j.value.trim();if(!n)return;rpc("admin_anotar",{p_pin:pin,p_fecha:sel,p_turno:s.id,p_nombre:n,p_tipo:t.value}).then(()=>{toast("Persona anotada y confirmada");load()}).catch(e=>toast(why(String(e))))};
   a2.appendChild(j);a2.appendChild(t);a2.appendChild(c);sl.appendChild(a2)}
