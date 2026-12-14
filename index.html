@@ -49,8 +49,8 @@ textarea{width:100%;margin-top:10px;padding:10px;border:1px solid var(--line);bo
 th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}td.g{color:var(--err)}
 .lnk{border:0;background:none;color:var(--mut);font-size:13px;text-decoration:underline;margin:12px 0}
 #login{display:flex;gap:8px;margin-bottom:24px}#login button{border:0;background:var(--ac);color:var(--bg);padding:0 16px;border-radius:10px;font-weight:600}
-#modal{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;justify-content:center;z-index:9}
-#modal>div{background:var(--card);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:20px 20px calc(96px + env(safe-area-inset-bottom,0px))}
+#modal,#cmodal{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;justify-content:center;z-index:9}
+#modal>div,#cmodal>div{background:var(--card);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:20px 20px calc(96px + env(safe-area-inset-bottom,0px))}
 #modal select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--tx);font-size:16px;margin:0 0 16px}
 #modal p{margin:6px 0 16px;color:var(--mut)}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:10;max-width:90%;text-align:center}
@@ -66,18 +66,19 @@ th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-a
 <div id="login" hidden><input id="pin" type="password" inputmode="numeric" placeholder="PIN de administrador" autocomplete="off"><button id="go">Entrar</button></div>
 </main>
 <div id="modal" hidden><div><h2 id="mt"></h2><p id="mp"></p><select id="mtipo" aria-label="Me anoto como"></select><div class="row"><button class="sm" id="mc" style="flex:1;padding:12px">Cancelar</button><button class="add" id="mo" style="flex:1;border-radius:10px;padding:12px">Confirmar</button></div></div></div>
+<div id="cmodal" hidden><div><h2>🔔 Solicitudes para quitar turno</h2><div id="clist" class="card" style="margin:0 0 12px"></div><button class="add" id="cx" style="width:100%;border-radius:10px;padding:12px">Cerrar</button></div></div>
 <datalist id="dl"></datalist>
 <div id="toast" hidden></div>
 <script>
 (()=>{
 const API="https://kuiideirrviaxbgcugqr.supabase.co/rest/v1",KEY="sb_publishable_9lUBi_OYaZ9nfUlaabH2Dg_VnhAyLz4";
-const SH=[{id:"a",t:"10:00 a 16:00"},{id:"b",t:"16:00 al cierre"}];
+const SH=[{id:"a",t:"09:00 a 16:00"},{id:"b",t:"16:00 al cierre"}];
 const D0=new Date(2026,11,11),N=15,MAX=6,MAXM=4,MAXA=2,$=i=>document.getElementById(i);
 const pad=n=>(n<10?"0":"")+n,iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const pd=s=>{const[a,b,c]=s.split("-");return new Date(+a,b-1,+c)};
 const lab=s=>pd(s).toLocaleDateString("es-CL",{weekday:"long",day:"numeric",month:"long"});
 const days=[...Array(N)].map((_,i)=>iso(new Date(2026,11,11+i)));
-let pick=new Set(),rec={},rows=[],enc={},mine={},pin=null,sel=days[0],tab="cal";
+let shown=new Set(),pick=new Set(),rec={},rows=[],enc={},mine={},pin=null,sel=days[0],tab="cal";
 try{mine=JSON.parse(localStorage.getItem("mine")||"{}");$("name").value=localStorage.getItem("nm")||""}catch(e){}
 const save=()=>{try{localStorage.setItem("mine",JSON.stringify(mine))}catch(e){}};
 $("name").oninput=()=>{try{localStorage.setItem("nm",$("name").value)}catch(e){}};
@@ -88,13 +89,13 @@ const uid=()=>crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxx
 const rpc=(fn,b)=>fetch(API+"/rpc/"+fn,{method:"POST",headers:hd(),body:JSON.stringify(b)}).then(r=>r.ok?r.json():r.text().then(t=>{throw t}));
 const why=e=>/encargado_(menor|adulto)/.test(e)?"El encargado/a debe ser un adulto":/cupo_menores_lleno/.test(e)?"Ya hay 4 menores en ese turno":/cupo_adultos_lleno/.test(e)?"Ya hay 2 adultos en ese turno":/turno_lleno/.test(e)?"Ese turno ya tiene 6 personas":/duplicate|23505/.test(e)?"Esa persona ya está anotada en ese turno":"No se pudo completar";
 const get=p=>fetch(API+p,{headers:hd()}).then(r=>{if(!r.ok)throw 0;return r.json()});
-const load=()=>get("/turnos?select=id,fecha,turno,nombre,estado,tipo&order=created_at.asc&limit=1000").then(a=>{rows=a.map(v=>({id:v.id,d:v.fecha,s:v.turno,n:v.nombre,t:v.tipo,ok:v.estado==="aprobado"}));return get("/turnos_encargados?select=fecha,turno,nombre").catch(()=>[])}).then(e=>{enc={};e.forEach(x=>enc[x.fecha+x.turno]=x.nombre);const a=document.activeElement;if(tab==="rec"||(a&&$("v").contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))tabs();else draw()}).catch(()=>toast("No se pudo cargar. Revisa tu conexión."));
+const load=()=>get("/turnos?select=id,fecha,turno,nombre,estado,tipo,quitar_pedido&order=created_at.asc&limit=1000").then(a=>{rows=a.map(v=>({id:v.id,d:v.fecha,s:v.turno,n:v.nombre,t:v.tipo,q:!!v.quitar_pedido,ok:v.estado==="aprobado"}));return get("/turnos_encargados?select=fecha,turno,nombre").catch(()=>[])}).then(e=>{enc={};e.forEach(x=>enc[x.fecha+x.turno]=x.nombre);const a=document.activeElement;if(tab==="rec"||(a&&$("v").contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))tabs();else draw();checkQuit()}).catch(()=>toast("No se pudo cargar. Revisa tu conexión."));
 const nm=r=>r.n+(r.t==="menor"?" (menor)":""),nmA=r=>r.n+" ("+(r.t==="menor"?"menor":"adulto")+")";
 const at=(d,s)=>rows.filter(r=>r.d===d&&r.s===s);
 const pend=()=>rows.filter(r=>!r.ok);
-function tabs(){const t=[["cal","Calendario"],["top","Top 10"],["mine","Mis solicitudes ("+rows.filter(r=>mine[r.id]).length+")"]];if(pin)t.push(["pend","Pendientes ("+pend().length+")"],["all","Resumen"],["rec","Recaudación"]);
+function tabs(){const t=[["cal","Calendario"],["top","Top 10"],["mine","Mis solicitudes ("+rows.filter(r=>mine[r.id]).length+")"]];if(pin)t.push(["pend","Pendientes ("+pend().length+")"],["can","Cancelaciones ("+qlist().length+")"],["all","Resumen"],["rec","Recaudación"]);
   const b=$("tabs");b.textContent="";t.forEach(([k,l])=>{const x=el("button","tab"+(k===tab?" on":""),l);x.onclick=()=>{tab=k;draw();if(k==="rec")loadRec()};b.appendChild(x)})}
-function draw(){$("name").hidden=!!pin;const dl=$("dl");dl.textContent="";[...new Set(rows.map(r=>r.n))].forEach(n=>{const o=document.createElement("option");o.value=n;dl.appendChild(o)});tabs();const v=$("v");v.textContent="";({cal:cal,top:topv,mine:minev,pend:pendv,all:allv,rec:recv})[tab](v)}
+function draw(){$("name").hidden=!!pin;const dl=$("dl");dl.textContent="";[...new Set(rows.map(r=>r.n))].forEach(n=>{const o=document.createElement("option");o.value=n;dl.appendChild(o)});tabs();const v=$("v");v.textContent="";({cal:cal,can:canv,top:topv,mine:minev,pend:pendv,all:allv,rec:recv})[tab](v)}
 function cal(v){
   const c=el("div","card"),g=el("div","grid");
   "LMMJVSD".split("").forEach(x=>g.appendChild(el("div","dow",x)));
@@ -108,7 +109,7 @@ function cal(v){
     h.appendChild(el("span","cnt","· Menores "+m+"/"+MAXM+" · Adultos "+ad+"/"+MAXA+(pin&&(m>MAXM||ad>MAXA)?" ⚠":"")+(a<l.length?" ("+a+" confirmados)":"")));rw.appendChild(h);
     if(!pin){const b=el("button","add",full?"Completo":"Anotarme");if(full)b.disabled=true;else b.onclick=()=>ask(sel,s);rw.appendChild(b)}sl.appendChild(rw);
     const en=enc[sel+s.id];sl.appendChild(el("div","enc"+(en?"":" no"),en?"⭐ Encargado/a: "+en:"Encargado/a por asignar"));
-    if(l.length||gh){const ch=el("div","chips");l.forEach(r=>{const c=el("span","chip"+(r.ok?"":" w"),(r.ok?"":"⏳ ")+(isEnc(r,sel,s.id)?"⭐ ":"")+(pin?nmA(r):nm(r)));if(pin){const sw=el("button",null,r.t==="menor"?"→ adulto":"→ menor");sw.style.fontSize="12px";sw.setAttribute("aria-label","Cambiar a "+(r.t==="menor"?"adulto":"menor"));sw.onclick=()=>rpc("cambiar_tipo",{p_pin:pin,p_id:r.id,p_tipo:r.t==="menor"?"adulto":"menor"}).then(()=>{toast("Tipo actualizado");load()}).catch(e=>toast(why(String(e))));c.appendChild(sw);const x=el("button",null,"×");x.onclick=()=>del(r.id);c.appendChild(x)}ch.appendChild(c)});if(gh)ch.appendChild(el("span","chip","⭐ "+enc[sel+s.id]+" (encargado/a)"));sl.appendChild(ch)}else sl.appendChild(el("div","empty","Nadie anotado aún"));
+    if(l.length||gh){const ch=el("div","chips");l.forEach(r=>{const c=el("span","chip"+(r.ok?"":" w"),(pin&&r.q?"🔔 ":"")+(r.ok?"":"⏳ ")+(isEnc(r,sel,s.id)?"⭐ ":"")+(pin?nmA(r):nm(r)));if(pin){const sw=el("button",null,r.t==="menor"?"→ adulto":"→ menor");sw.style.fontSize="12px";sw.setAttribute("aria-label","Cambiar a "+(r.t==="menor"?"adulto":"menor"));sw.onclick=()=>rpc("cambiar_tipo",{p_pin:pin,p_id:r.id,p_tipo:r.t==="menor"?"adulto":"menor"}).then(()=>{toast("Tipo actualizado");load()}).catch(e=>toast(why(String(e))));c.appendChild(sw);const x=el("button",null,"×");x.onclick=()=>del(r.id);c.appendChild(x)}ch.appendChild(c)});if(gh)ch.appendChild(el("span","chip","⭐ "+enc[sel+s.id]+" (encargado/a)"));sl.appendChild(ch)}else sl.appendChild(el("div","empty","Nadie anotado aún"));
     if(pin)adminBox(sl,s);
     d.appendChild(sl)});v.appendChild(d)}
 function adminBox(sl,s){const k=sel+s.id,ad=el("div","adm"),i=el("input"),cur=enc[k],ps=document.createElement("select");
@@ -128,7 +129,7 @@ function adminBox(sl,s){const k=sel+s.id,ad=el("div","adm"),i=el("input"),cur=en
 function minev(v){const c=el("div","card"),l=rows.filter(r=>mine[r.id]);
   if(!l.length)c.appendChild(el("div","empty","Aún no tienes solicitudes en este dispositivo."));
   l.forEach(r=>{const i=el("div","li"),t=el("div");t.appendChild(document.createTextNode(lab(r.d)));const sm=el("small",null,SH.find(s=>s.id===r.s).t+" · "+r.n);t.appendChild(sm);
-    const rt=el("div","btns");rt.appendChild(el("span","bdg"+(r.ok?"":" w"),r.ok?"Confirmado":"Pendiente"));const x=el("button","sm r","Cancelar");x.onclick=()=>del(r.id);rt.appendChild(x);i.appendChild(t);i.appendChild(rt);c.appendChild(i)});v.appendChild(c)}
+    const rt=el("div","btns");rt.appendChild(el("span","bdg"+(r.ok?"":" w"),r.ok?"Confirmado":"Pendiente"));if(r.q)rt.appendChild(el("span","bdg w","Cancelación solicitada"));else{const x=el("button","sm r","Quitar");x.onclick=()=>pedirQuitar(r.id);rt.appendChild(x)}i.appendChild(t);i.appendChild(rt);c.appendChild(i)});v.appendChild(c)}
 function pendv(v){const c=el("div","card"),l=pend();
   if(!l.length)c.appendChild(el("div","empty","No hay solicitudes pendientes."));
   else{const all=el("button","sm g","Aprobar todas ("+l.length+")");all.onclick=()=>Promise.all(l.map(r=>rpc("aprobar_turno",{p_id:r.id,p_pin:pin}))).then(()=>{toast("Todas aprobadas");load()}).catch(()=>toast("No se pudo aprobar"));c.appendChild(all)}
@@ -245,10 +246,23 @@ function topv(v){const st=topList(),cv=topImg(st),c=el("div","card"),im=document
   c.appendChild(el("h2",null,"Top 10 niños · más turnos"));c.appendChild(el("div","leg","Cuenta los turnos confirmados de cada niño o niña (los adultos no entran). Se actualiza sola cuando se aprueban nuevos turnos. En caso de empate, van por orden alfabético."));
   cv.setAttribute("aria-label","Ranking Top 10 de turnos");cv.style.cssText="width:100%;height:auto;margin-top:10px;border:1px solid var(--line);border-radius:10px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none";cv.oncontextmenu=e=>{e.preventDefault()};cv.ondragstart=e=>{e.preventDefault()};
   c.appendChild(cv);if(pin)c.appendChild(imgBtns(cv,"top10_turnos.png"));v.appendChild(c)}
+const qlist=()=>rows.filter(r=>r.q),rstModal=()=>{$("mtipo").hidden=false;$("mc").hidden=false;$("mo").textContent="Confirmar"};
+function info(t,m){$("mtipo").hidden=true;$("mc").hidden=true;$("mt").textContent=t;$("mp").textContent=m;$("mo").textContent="Entendido";$("modal").hidden=false;$("mo").onclick=()=>{$("modal").hidden=true;rstModal()}}
+function pedirQuitar(id){rpc("pedir_quitar",{p_id:id,p_token:mine[id]||null}).then(ok=>{if(!ok){toast("No se pudo enviar la solicitud");return}
+  info("Solicitud enviada","Se informó a la Jefa Carla de que desea quitar este turno. Espere confirmación.");load()}).catch(()=>toast("No se pudo enviar la solicitud"))}
+function resolver(id,ok){rpc("resolver_quitar",{p_pin:pin,p_id:id,p_aceptar:ok}).then(()=>{toast(ok?"Turno quitado":"Se mantiene el turno");return load()}).catch(()=>toast("No se pudo completar"))}
+function cancelItems(box){box.textContent="";const l=qlist();if(!l.length){box.appendChild(el("div","empty","No hay solicitudes para quitar turnos."));return}
+  l.forEach(r=>{const i=el("div","li"),t=el("div"),b=el("div","btns"),a=el("button","sm r","Quitar del turno"),k=el("button","sm","Mantener");
+    t.appendChild(document.createTextNode(nmA(r)));t.appendChild(el("small",null,"Pide quitarse · "+lab(r.d)+" · "+SH.find(s=>s.id===r.s).t));
+    a.onclick=()=>resolver(r.id,true);k.onclick=()=>resolver(r.id,false);b.appendChild(a);b.appendChild(k);i.appendChild(t);i.appendChild(b);box.appendChild(i)})}
+function canv(v){const c=el("div","card");cancelItems(c);v.appendChild(c)}
+function checkQuit(){if(!pin)return;const l=qlist(),nw=l.filter(r=>!shown.has(r.id));
+  if(nw.length){nw.forEach(r=>shown.add(r.id));cancelItems($("clist"));$("cmodal").hidden=false}
+  else if(!$("cmodal").hidden){cancelItems($("clist"));if(!l.length)$("cmodal").hidden=true}}
 const same=(a,b)=>a.trim().toLowerCase()===b.trim().toLowerCase(),isEnc=(r,d,sid)=>!!enc[d+sid]&&same(r.n,enc[d+sid]),ghost=(d,sid)=>!!enc[d+sid]&&!at(d,sid).some(r=>same(r.n,enc[d+sid]));
 function ask(d,s){const gz=ghost(d,s.id)?1:0,l0=at(d,s.id),m0=l0.filter(r=>r.t==="menor").length,a0=l0.length-m0+gz;if(l0.length+gz>=MAX||(m0>=MAXM&&a0>=MAXA)){toast("Ese turno ya está completo");return}const n=$("name").value.trim();if(!n){toast("Escribe tu nombre arriba primero");$("name").focus();return}
   if(rows.some(r=>r.d===d&&r.s===s.id&&r.n.toLowerCase()===n.toLowerCase())){toast("Ya estás anotado/a en ese turno");return}
-  const tsel=$("mtipo");tsel.textContent="";[["adulto","Adulto ("+a0+"/"+MAXA+")",a0>=MAXA],["menor","Menor ("+m0+"/"+MAXM+")",m0>=MAXM]].forEach(([v,t,x])=>{const o=document.createElement("option");o.value=v;o.textContent=t+(x?" · completo":"");o.disabled=x;tsel.appendChild(o)});tsel.value=a0<MAXA?"adulto":"menor";
+  rstModal();const tsel=$("mtipo");tsel.textContent="";[["adulto","Adulto ("+a0+"/"+MAXA+")",a0>=MAXA],["menor","Menor ("+m0+"/"+MAXM+")",m0>=MAXM]].forEach(([v,t,x])=>{const o=document.createElement("option");o.value=v;o.textContent=t+(x?" · completo":"");o.disabled=x;tsel.appendChild(o)});tsel.value=a0<MAXA?"adulto":"menor";
   $("mt").textContent=lab(d);$("mp").textContent=s.t+" · "+n+". Tu solicitud quedará pendiente hasta que el administrador la apruebe.";$("modal").hidden=false;
   $("mc").onclick=()=>$("modal").hidden=true;
   $("mo").onclick=()=>{$("modal").hidden=true;const id=uid(),tk=uid(),tp=tsel.value;
@@ -256,8 +270,9 @@ function ask(d,s){const gz=ghost(d,s.id)?1:0,l0=at(d,s.id),m0=l0.filter(r=>r.t==
       if(r.ok){mine[id]=tk;save();toast("Solicitud enviada. Falta la aprobación del administrador.");return load()}
       return r.text().then(t=>{toast(/cupo_|turno_lleno/.test(t)?why(t):r.status===409?"Ya estás anotado/a en ese turno":"No se pudo guardar");return load()})}).catch(()=>toast("No se pudo guardar. Revisa tu conexión."))}}
 function del(id){rpc("quitar_turno",{p_id:id,p_token:mine[id]||null,p_pin:pin}).then(ok=>{toast(ok?"Quitada":"Sin permiso para quitarla");delete mine[id];save();load()}).catch(()=>toast("No se pudo quitar"))}
+$("cx").onclick=()=>{$("cmodal").hidden=true};
 $("lk").onclick=()=>{$("login").hidden=!$("login").hidden;$("pin").focus()};
-$("go").onclick=()=>{const p=$("pin").value.trim();if(!p)return;rpc("verificar_pin",{p_pin:p}).then(ok=>{if(!ok){toast("PIN incorrecto");return}pin=p;$("login").hidden=true;$("lk").hidden=true;$("pin").value="";tab="pend";draw();loadRec()}).catch(()=>toast("No se pudo verificar el PIN"))};
+$("go").onclick=()=>{const p=$("pin").value.trim();if(!p)return;rpc("verificar_pin",{p_pin:p}).then(ok=>{if(!ok){toast("PIN incorrecto");return}pin=p;$("login").hidden=true;$("lk").hidden=true;$("pin").value="";tab="pend";draw();loadRec();checkQuit()}).catch(()=>toast("No se pudo verificar el PIN"))};
 $("pin").onkeydown=e=>{if(e.key==="Enter")$("go").click()};
 draw();load();setInterval(()=>{if(!document.hidden)load()},20000);
 })();
